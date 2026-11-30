@@ -63,11 +63,9 @@ case "$app_id" in
     exit 1
     ;;
 esac
-sandbox=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.security.app-sandbox' "$work/profile.plist" 2>/dev/null || true)
-if [[ "$sandbox" != "true" ]]; then
-  echo "Provisioning profile does not enable App Sandbox." >&2
-  exit 1
-fi
+# App Sandbox is an unrestricted macOS entitlement. A Mac App Store profile
+# authorises the bundle id; it does not have to list app-sandbox. The signed
+# copy still claims that entitlement below.
 
 plist="$app/Contents/Info.plist"
 marketing=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")
@@ -124,13 +122,30 @@ sign_with() {
     "$app"
 }
 
+# Temporary home-relative exceptions are restricted. If the profile rejects
+# them, sign again with sandbox and network only. Those are unrestricted, so
+# the TestFlight bundle stays sandboxed.
+cat > "$work/sandbox-only.entitlements" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+</dict>
+</plist>
+EOF
 set +e
 sign_with "$root/entitlements/TestFlight.entitlements"
 sign_rc=$?
 set -e
 if [[ "$sign_rc" -ne 0 ]]; then
-  echo "Repo entitlements were rejected (exit $sign_rc). Signing with the profile entitlements." >&2
-  sign_with "$work/profile.entitlements"
+  echo "Repo entitlements were rejected (exit $sign_rc). Signing with sandbox and network only." >&2
+  sign_with "$work/sandbox-only.entitlements"
 fi
 codesign --verify --strict --verbose=2 "$app"
 ents=$(codesign -d --entitlements :- "$app" 2>/dev/null || true)
