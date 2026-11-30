@@ -18,6 +18,8 @@
   <string>APPL</string>
   <key>LSMinimumSystemVersion</key>
   <string>26.0</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.utilities</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>LSUIElement</key>

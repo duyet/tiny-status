@@ -399,6 +399,8 @@ enum TinyStatusTests {
         expect(releaseConfig.contains("CHANGELOG.md") && releaseConfig.contains("Info.plist"), "changelog and Info.plist stay release-please files")
         let ci = repoText(".github/workflows/ci.yml")
         expect(ci.contains("make test") && ci.contains("make release"), "ci still tests and packages the dmg")
+        expect(repoText("Info.plist").contains("public.app-category.utilities"), "mac app category is utilities")
+        expect(uploadScript.contains("com.apple.application-identifier"), "upload signs the profile application identifier")
 
         if failed > 0 {
             fputs("\(failed) failed\n", stderr)

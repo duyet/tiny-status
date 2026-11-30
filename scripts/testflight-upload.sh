@@ -56,10 +56,11 @@ fi
 
 security cms -D -i "$work/app.provisionprofile" > "$work/profile.plist"
 app_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.application-identifier' "$work/profile.plist")
+team_id=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:com.apple.developer.team-identifier' "$work/profile.plist")
 case "$app_id" in
-  *.net.duyet.tiny-status) ;;
+  "$team_id.net.duyet.tiny-status") ;;
   *)
-    echo "Provisioning profile application-identifier is $app_id, want *.net.duyet.tiny-status" >&2
+    echo "Provisioning profile application-identifier is $app_id, want $team_id.net.duyet.tiny-status" >&2
     exit 1
     ;;
 esac
@@ -122,29 +123,20 @@ sign_with() {
     "$app"
 }
 
-# Temporary home-relative exceptions are restricted. If the profile rejects
-# them, sign again with sandbox and network only. Those are unrestricted, so
-# the TestFlight bundle stays sandboxed.
-cat > "$work/sandbox-only.entitlements" <<'EOF'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>com.apple.security.app-sandbox</key>
-	<true/>
-	<key>com.apple.security.files.user-selected.read-write</key>
-	<true/>
-	<key>com.apple.security.network.client</key>
-	<true/>
-</dict>
-</plist>
-EOF
+# TestFlight requires the profile's application identifier in the signature
+# (ITMS-90886). The home-relative exception is restricted; drop only that key
+# if codesign rejects it, and keep sandbox plus the identifier.
+cp "$root/entitlements/TestFlight.entitlements" "$work/sign.entitlements"
+/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $app_id" "$work/sign.entitlements"
+/usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $team_id" "$work/sign.entitlements"
+cp "$work/sign.entitlements" "$work/sandbox-only.entitlements"
+/usr/libexec/PlistBuddy -c 'Delete :com.apple.security.temporary-exception.files.home-relative-path.read-write' "$work/sandbox-only.entitlements"
 set +e
-sign_with "$root/entitlements/TestFlight.entitlements"
+sign_with "$work/sign.entitlements"
 sign_rc=$?
 set -e
 if [[ "$sign_rc" -ne 0 ]]; then
-  echo "Repo entitlements were rejected (exit $sign_rc). Signing with sandbox and network only." >&2
+  echo "Repo entitlements were rejected (exit $sign_rc). Signing without the home-relative exception." >&2
   sign_with "$work/sandbox-only.entitlements"
 fi
 codesign --verify --strict --verbose=2 "$app"
