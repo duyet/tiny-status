@@ -361,6 +361,45 @@ enum TinyStatusTests {
         expect(Stats.uptime([1, 1, 0, 0.5]) == 0.625, "uptime counts degraded as half")
         expect(Stats.uptime([]) == nil, "uptime empty")
 
+        // TestFlight: marketing stays on 0.1.x. Build numbers move past anything
+        // App Store Connect already accepted, and a unix time still wins when higher.
+        expect(TestFlightBuild.isPatchLine("0.1.2"), "0.1.2 is the patch line")
+        expect(TestFlightBuild.isPatchLine("0.1.0"), "0.1.0 is the patch line")
+        expect(TestFlightBuild.isPatchLine("0.1.10"), "0.1.10 is the patch line")
+        expect(!TestFlightBuild.isPatchLine("0.1.02"), "leading zero is not canonical")
+        expect(!TestFlightBuild.isPatchLine("0.2.0"), "minor bump leaves 0.1.x")
+        expect(!TestFlightBuild.isPatchLine("1.0.0"), "major bump leaves 0.1.x")
+        expect(!TestFlightBuild.isPatchLine("0.1"), "two components is not a marketing version")
+        expect(!TestFlightBuild.isPatchLine("v0.1.2"), "tag prefix is not a marketing version")
+        expect(!TestFlightBuild.usesNonExemptEncryption, "export compliance stays clear")
+        expect(TestFlightBuild.nextBuildNumber(highestAccepted: 0, now: 1_700_000_000) == 1_700_000_000, "first build uses the clock")
+        expect(TestFlightBuild.nextBuildNumber(highestAccepted: 1_700_000_000, now: 1_700_000_000) == 1_700_000_001, "same second still increments")
+        expect(TestFlightBuild.nextBuildNumber(highestAccepted: 1_800_000_000, now: 1_700_000_000) == 1_800_000_001, "accepted build wins over the clock")
+        expect(TestFlightBuild.nextBuildNumber(highestAccepted: -3, now: 10) == 10, "negative accepted is treated as none")
+        expect(TestFlightBuild.nextBuildNumber(highestAccepted: 0, now: 0) == 1, "empty clock still yields a positive build")
+
+        let cwd = FileManager.default.currentDirectoryPath
+        func repoText(_ path: String) -> String {
+            (try? String(contentsOfFile: cwd + "/" + path, encoding: .utf8)) ?? ""
+        }
+        let sandboxEntitlements = repoText("entitlements/TestFlight.entitlements")
+        expect(sandboxEntitlements.contains("com.apple.security.app-sandbox"), "sandbox entitlement is shipped")
+        expect(sandboxEntitlements.contains("<true/>"), "sandbox entitlement is on")
+        expect(!repoText("Makefile").contains("TestFlight.entitlements"), "dmg signing does not take the sandbox entitlements")
+        let releaseWorkflow = repoText(".github/workflows/release-please.yml")
+        expect(releaseWorkflow.contains("scripts/testflight-upload.sh"), "release workflow runs the upload script")
+        expect(releaseWorkflow.contains("workflow_dispatch"), "current 0.1.x can upload without a new tag")
+        let uploadScript = repoText("scripts/testflight-upload.sh")
+        expect(uploadScript.contains("xcrun altool --upload-app"), "upload script calls altool")
+        expect(uploadScript.contains("embedded.provisionprofile"), "upload script embeds the profile")
+        expect(uploadScript.contains("entitlements/TestFlight.entitlements"), "upload script signs the copy with sandbox")
+        expect(!releaseWorkflow.contains("gh pr merge"), "release-please workflow does not merge")
+        let releaseConfig = repoText("release-please-config.json")
+        expect(releaseConfig.contains("\"versioning\": \"always-bump-patch\""), "versioning stays always-bump-patch")
+        expect(releaseConfig.contains("CHANGELOG.md") && releaseConfig.contains("Info.plist"), "changelog and Info.plist stay release-please files")
+        let ci = repoText(".github/workflows/ci.yml")
+        expect(ci.contains("make test") && ci.contains("make release"), "ci still tests and packages the dmg")
+
         if failed > 0 {
             fputs("\(failed) failed\n", stderr)
             exit(1)

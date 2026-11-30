@@ -52,7 +52,7 @@ make cli
 
 Or run `TinyStatus.app/Contents/MacOS/TinyStatus list`. Optional: `ln -sf …/scripts/tiny-status ~/.local/bin/tiny-status`.
 
-Releases: conventional commits on `main` open a **release-please** PR that bumps **0.1.x** only, updates `CHANGELOG.md` and `Info.plist`. Merge that PR by hand (never `--auto`).
+Releases: conventional commits on `main` open a **release-please** PR that bumps **0.1.x** only, updates `CHANGELOG.md` and `Info.plist`. Merge that PR by hand (never `--auto`). A published tag attaches an unsandboxed `TinyStatus-<tag>.dmg`, `.zip`, and `SHA256SUMS.txt`. TestFlight is a separate sandboxed upload of the same **0.1.x** marketing version (new build number). Secret names are in [docs/usage.md](docs/usage.md).
 
 ## Config
 

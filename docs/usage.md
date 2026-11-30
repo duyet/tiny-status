@@ -27,7 +27,21 @@ Releases: conventional commits on `main` open a **release-please** PR that bumps
 | `make dmg` / `make zip` | One package only |
 | `SIGN_ID="Developer ID Application: …" make release` | Real signing (default `-` = ad-hoc) |
 
-Optional repo secrets for Developer ID signing + notarization: `MACOS_CERT_P12` (base64 .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Without them the release is ad-hoc signed: first launch needs right-click → Open.
+Optional repo secrets for Developer ID signing + notarization: `MACOS_CERT_P12` (base64 .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`. Without them the release is ad-hoc signed: first launch needs right-click → Open. Missing Developer ID secrets do not fail the GitHub release.
+
+TestFlight is not that DMG. The `release-please` workflow uploads a second copy when a release tag is created, and when you run the workflow by hand (`workflow_dispatch`). That copy is the only sandboxed artifact: it embeds the provisioning profile and sets App Sandbox. Marketing version stays **0.1.x**. `CFBundleVersion` is a new integer (unix time, or one past `APPSTORE_HIGHEST_BUILD` when that secret is set). `ITSAppUsesNonExemptEncryption` is false, so processing does not wait on export compliance. The app uses HTTPS only.
+
+| Secret | Value |
+|--------|--------|
+| `APPSTORE_API_KEY_ID` | App Store Connect API key id |
+| `APPSTORE_API_ISSUER_ID` | Issuer id |
+| `APPSTORE_API_KEY_P8` | Base64 `.p8` private key |
+| `APPSTORE_CERT_P12` | Base64 `.p12` with **Apple Distribution** and **Mac Installer Distribution** |
+| `APPSTORE_CERT_PASSWORD` | Password for that `.p12` |
+| `APPSTORE_PROFILE` | Base64 Mac App Store provisioning profile for `net.duyet.tiny-status` (App Sandbox on) |
+| `APPSTORE_HIGHEST_BUILD` | Optional. Highest build number App Store Connect already accepted. Empty uses the clock. |
+
+Do not commit the key, the `.p12`, the profile, or the password. Without these secrets the TestFlight job fails and the DMG job still publishes.
 
 ## First launch
 

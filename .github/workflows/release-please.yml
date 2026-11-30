@@ -69,3 +69,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt --clobber
+
+  # Separate from the DMG job. Sandbox and the provisioning profile apply only
+  # inside scripts/testflight-upload.sh. workflow_dispatch uploads the current
+  # 0.1.x line without merging a release-please PR.
+  testflight:
+    needs: release-please
+    if: >-
+      always() &&
+      needs.release-please.result == 'success' &&
+      (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name || github.sha }}
+      - name: Tests
+        run: make test
+      - name: Universal app
+        run: make universal
+      - name: Upload to TestFlight
+        env:
+          APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          APPSTORE_API_ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          APPSTORE_API_KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+          APPSTORE_CERT_P12: ${{ secrets.APPSTORE_CERT_P12 }}
+          APPSTORE_CERT_PASSWORD: ${{ secrets.APPSTORE_CERT_PASSWORD }}
+          APPSTORE_PROFILE: ${{ secrets.APPSTORE_PROFILE }}
+          HIGHEST_ACCEPTED: ${{ secrets.APPSTORE_HIGHEST_BUILD }}
+        run: bash scripts/testflight-upload.sh

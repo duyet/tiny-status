@@ -75,13 +75,15 @@ Commands: see [cli.md](cli.md). `add` infers kind, runs discover, stable id from
 
 `make test` compiles all Swift **except** `App.swift` plus `Tests/Run.swift` into `.build/tiny-status-test`. Tiny `expect()` runner. No XCTest, no network. Logic change → update `Tests/Run.swift` in the same change.
 
-CI (`.github/workflows/ci.yml`): `macos-latest`, `make test`, `make app`, CLI help, parse example JSON, upload `TinyStatus.app`.
+CI (`.github/workflows/ci.yml`): `macos-latest`, `make test`, `make app`, CLI help, parse example JSON, `make release`, upload `dist/*` (DMG, zip, checksums).
 
 ## Release
 
 `release-please-config.json`: simple, **`always-bump-patch`**, changelog `CHANGELOG.md`, extra file `Info.plist` (`x-release-please-version`). Manifest `.release-please-manifest.json`. Tags include `v`.
 
-**Never auto-merge** `release-please--*` PRs (`chore(main): release …`). Human merges. Stay on **v0.1.x**. After a tag, a macOS job zips the app onto the GitHub release.
+**Never auto-merge** `release-please--*` PRs (`chore(main): release …`). Human merges. Stay on **v0.1.x**. After a tag, `.github/workflows/release-please.yml` builds a universal app. Without `MACOS_CERT_P12` the DMG is ad-hoc signed. The job still attaches `TinyStatus-<tag>.dmg`, `.zip`, and `SHA256SUMS.txt`.
+
+TestFlight is a second job in that workflow (tag created, or `workflow_dispatch`). `scripts/testflight-upload.sh` copies the app, sets `CFBundleVersion` from `TestFlightBuild.nextBuildNumber` (`scripts/print-testflight-build.swift`), writes `ITSAppUsesNonExemptEncryption=false`, embeds `APPSTORE_PROFILE`, and signs with `entitlements/TestFlight.entitlements`. It does not codesign the DMG app. Upload uses `xcrun altool --upload-app` (or `iTMSTransporter` if `altool` is gone). Secret names: `APPSTORE_API_KEY_ID`, `APPSTORE_API_ISSUER_ID`, `APPSTORE_API_KEY_P8`, `APPSTORE_CERT_P12`, `APPSTORE_CERT_PASSWORD`, `APPSTORE_PROFILE`, optional `APPSTORE_HIGHEST_BUILD`. Values stay in GitHub Actions secrets.
 
 ## Gotchas
 
